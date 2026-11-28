@@ -32,7 +32,19 @@ function adminOnly(req, res, next) {
   }
   next();
 }
+// ── USER AUTH (Supabase session token) ──
+async function requireUser(req, res, next) {
+  const header = req.headers.authorization || '';
+  const token = header.startsWith('Bearer ') ? header.slice(7) : null;
+  if (!token) return res.status(401).json({ error: 'Login required' });
 
+  const { data, error } = await supabase.auth.getUser(token);
+  if (error || !data || !data.user) {
+    return res.status(401).json({ error: 'Invalid or expired session' });
+  }
+  req.user = data.user;
+  next();
+}
 // ────────────────────────────────────────
 //  HEALTH CHECK
 // ────────────────────────────────────────
@@ -228,22 +240,6 @@ app.post('/visit', async function(req, res) {
 
   res.json({ visit_days: count, tier: tier });
 });
-
-// ─────────────────────────────────────────
-//  MEDIA TYPE DETECTION
-// ─────────────────────────────────────────
-// Classifies a stored img/img2 URL so clients (web + Android) never have
-// to sniff URLs themselves.
-//
-// classifyMedia() returns:
-//   { type: 'image' | 'video' | 'embed', url, provider, embedUrl }
-// - provider / embedUrl are only set for type 'embed'
-// - clients add their own autoplay/mute params (and Twitch's `parent`)
-//
-// withMediaTypes() adds:
-//   media[]               → new normalized shape (Android + updated web)
-//   img_type / img2_type  → legacy vocabulary ('img' | 'video' | 'embed')
-//                           so the old web frontend keeps working
 
 const VIDEO_EXT = /\.(mp4|m4v|webm|ogv|ogg|mov|3gp|m3u8|mpd|ts)$/i;
 
@@ -1002,8 +998,10 @@ app.get('/search', async function (req, res) {
     songs:    rows('songs', songs)
   });
 });
-// Save (idempotent)
-router.put('/articles/:id/bookmark', requireUser, async (req, res) => {
+// ─────────────────────────────────────────
+//  BOOKMARKS
+// ─────────────────────────────────────────
+app.put('/articles/:id/bookmark', requireUser, async function (req, res) {
   const articleId = req.params.id;
   if (!articleId || articleId.length > 100) {
     return res.status(400).json({ error: 'Invalid article id' });
@@ -1017,17 +1015,13 @@ router.put('/articles/:id/bookmark', requireUser, async (req, res) => {
     );
 
   if (error) {
-    // 23503 = foreign key violation: the article doesn't exist
-    if (error.code === '23503') {
-      return res.status(404).json({ error: 'Article not found' });
-    }
+    if (error.code === '23503') return res.status(404).json({ error: 'Article not found' });
     return res.status(500).json({ error: error.message });
   }
   res.json({ bookmarked: true });
 });
 
-// Remove
-router.delete('/articles/:id/bookmark', requireUser, async (req, res) => {
+app.delete('/articles/:id/bookmark', requireUser, async function (req, res) {
   const { error } = await supabase
     .from('bookmarks')
     .delete()
@@ -1037,8 +1031,18 @@ router.delete('/articles/:id/bookmark', requireUser, async (req, res) => {
   res.json({ bookmarked: false });
 });
 
-// List my saved articles, newest first
-router.get('/bookmarks', requireUser, async (req, res) => {
+app.get('/bookmarks/ids', requireUser, async function (req, res) {
+  const { data, error } = await supabase
+    .from('bookmarks')
+    .select('article_id')
+    .eq('user_id', req.user.id)
+    .limit(1000);
+
+  if (error) return res.status(500).json({ error: error.message });
+  res.json(data.map(function (r) { return r.article_id; }));
+});
+
+app.get('/bookmarks', requireUser, async function (req, res) {
   const limit = Math.min(parseInt(req.query.limit) || 20, 50);
 
   let query = supabase
