@@ -5,15 +5,14 @@ const { createClient } = require('@supabase/supabase-js');
 
 const app = express();
 const cache = new NodeCache({ stdTTL: 3600 });
-
 app.use(express.json());
 app.set('trust proxy', 1);
 
 // ── CORS ──
 app.use(function(req, res, next) {
   res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE,PUT');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, x-admin-password');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, x-admin-password');
   if (req.method === 'OPTIONS') return res.sendStatus(200);
   next();
 });
