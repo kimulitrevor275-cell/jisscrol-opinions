@@ -1001,7 +1001,58 @@ app.get('/search', async function (req, res) {
     songs:    rows('songs', songs)
   });
 });
+// Save (idempotent)
+router.put('/articles/:id/bookmark', requireUser, async (req, res) => {
+  const articleId = req.params.id;
+  if (!articleId || articleId.length > 100) {
+    return res.status(400).json({ error: 'Invalid article id' });
+  }
 
+  const { error } = await supabase
+    .from('bookmarks')
+    .upsert(
+      { user_id: req.user.id, article_id: articleId },
+      { onConflict: 'user_id,article_id', ignoreDuplicates: true }
+    );
+
+  if (error) {
+    // 23503 = foreign key violation: the article doesn't exist
+    if (error.code === '23503') {
+      return res.status(404).json({ error: 'Article not found' });
+    }
+    return res.status(500).json({ error: error.message });
+  }
+  res.json({ bookmarked: true });
+});
+
+// Remove
+router.delete('/articles/:id/bookmark', requireUser, async (req, res) => {
+  const { error } = await supabase
+    .from('bookmarks')
+    .delete()
+    .match({ user_id: req.user.id, article_id: req.params.id });
+
+  if (error) return res.status(500).json({ error: error.message });
+  res.json({ bookmarked: false });
+});
+
+// List my saved articles, newest first
+router.get('/bookmarks', requireUser, async (req, res) => {
+  const limit = Math.min(parseInt(req.query.limit) || 20, 50);
+
+  let query = supabase
+    .from('bookmarks')
+    .select('created_at, articles(*)')
+    .eq('user_id', req.user.id)
+    .order('created_at', { ascending: false })
+    .limit(limit);
+
+  if (req.query.before) query = query.lt('created_at', req.query.before);
+
+  const { data, error } = await query;
+  if (error) return res.status(500).json({ error: error.message });
+  res.json(data);
+});
 const FOOTBALL_API_KEY = process.env.FOOTBALL_API_KEY;
 
 const COMPETITIONS = ['PL', 'PD', 'BL1', 'SA', 'FL1', 'CL'];
