@@ -16,7 +16,9 @@ app.use(function(req, res, next) {
   if (req.method === 'OPTIONS') return res.sendStatus(200);
   next();
 });
-
+app.get('/cors-check', function (req, res) {
+  res.json({ version: 'cors-v2', allowHeaders: 'Content-Type, Authorization, x-admin-password' });
+});
 // ── SUPABASE ──
 const supabase = createClient(
   process.env.SUPABASE_URL,
