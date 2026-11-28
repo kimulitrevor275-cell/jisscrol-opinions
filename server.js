@@ -32,7 +32,6 @@ function adminOnly(req, res, next) {
   }
   next();
 }
-// ── USER AUTH (Supabase session token) ──
 async function requireUser(req, res, next) {
   const header = req.headers.authorization || '';
   const token = header.startsWith('Bearer ') ? header.slice(7) : null;
@@ -42,9 +41,15 @@ async function requireUser(req, res, next) {
   if (error || !data || !data.user) {
     return res.status(401).json({ error: 'Invalid or expired session' });
   }
+
   req.user = data.user;
+  req.db = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_KEY, {
+    global: { headers: { Authorization: 'Bearer ' + token } },
+    auth: { persistSession: false },
+  });
   next();
 }
+
 // ────────────────────────────────────────
 //  HEALTH CHECK
 // ────────────────────────────────────────
@@ -998,6 +1003,7 @@ app.get('/search', async function (req, res) {
     songs:    rows('songs', songs)
   });
 });
+
 // ─────────────────────────────────────────
 //  BOOKMARKS
 // ─────────────────────────────────────────
@@ -1007,7 +1013,7 @@ app.put('/articles/:id/bookmark', requireUser, async function (req, res) {
     return res.status(400).json({ error: 'Invalid article id' });
   }
 
-  const { error } = await supabase
+  const { error } = await req.db
     .from('bookmarks')
     .upsert(
       { user_id: req.user.id, article_id: articleId },
@@ -1022,7 +1028,7 @@ app.put('/articles/:id/bookmark', requireUser, async function (req, res) {
 });
 
 app.delete('/articles/:id/bookmark', requireUser, async function (req, res) {
-  const { error } = await supabase
+  const { error } = await req.db
     .from('bookmarks')
     .delete()
     .match({ user_id: req.user.id, article_id: req.params.id });
@@ -1032,7 +1038,7 @@ app.delete('/articles/:id/bookmark', requireUser, async function (req, res) {
 });
 
 app.get('/bookmarks/ids', requireUser, async function (req, res) {
-  const { data, error } = await supabase
+  const { data, error } = await req.db
     .from('bookmarks')
     .select('article_id')
     .eq('user_id', req.user.id)
@@ -1045,7 +1051,7 @@ app.get('/bookmarks/ids', requireUser, async function (req, res) {
 app.get('/bookmarks', requireUser, async function (req, res) {
   const limit = Math.min(parseInt(req.query.limit) || 20, 50);
 
-  let query = supabase
+  let query = req.db
     .from('bookmarks')
     .select('created_at, articles(*)')
     .eq('user_id', req.user.id)
