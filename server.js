@@ -482,11 +482,30 @@ app.get('/articles', async function(req, res) {
 
     return res.json(scored.sort((a, b) => b._score - a._score).map(withMediaTypes));
 });
+app.get('/sitemap.xml', async (req, res) => {
+  const SITE = 'https://yourdomain.com'; // your new domain
+  const staticPages = ['/', '/sports/', '/search/', '/about.html'];
 
+  const { data: articles } = await supabase
+    .from('articles')
+    .select('id, created_at')
+    .order('created_at', { ascending: false })
+    .limit(5000);
+
+  const urls = [
+    ...staticPages.map(p => `<url><loc>${SITE}${p}</loc></url>`),
+    ...(articles || []).map(a =>
+      `<url><loc>${SITE}/comments/?post_id=${a.id}</loc><lastmod>${new Date(a.created_at).toISOString()}</lastmod></url>`)
+  ];
+
+  res.type('application/xml').send(
+    `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.join('')}</urlset>`
+  );
+});
 // ─────────────────────────────────────────
 //  SHARE PREVIEW  (/share/:id → OG tags, then redirect to the frontend)
 // ─────────────────────────────────────────
-const FRONTEND = 'https://jisscroln.vercel.app';
+const FRONTEND = 'https://jiscrol.com';
 const DEFAULT_IMG = FRONTEND + '/pics/share-default.png'; // 1200x630, under 300 KB
 const SITE_NAME = 'JiScroL';
 const THEME_COLOR = '#6ea0c9';
@@ -814,6 +833,7 @@ app.get('/articles/discover', async function (req, res) {
     return res.status(500).json({ error: err.message });
   }
 });
+
 app.get('/stories', async function(req, res) {
   const { data, error } = await supabase
     .from('stories')
