@@ -483,8 +483,8 @@ app.get('/articles', async function(req, res) {
     return res.json(scored.sort((a, b) => b._score - a._score).map(withMediaTypes));
 });
 app.get('/sitemap.xml', async (req, res) => {
-  const SITE = 'https://yourdomain.com'; // your new domain
-  const staticPages = ['/', '/sports/', '/search/', '/about.html'];
+  const SITE = 'https://jiscrol.com'; // your new domain
+  const staticPages = ['/', '/sports/','/trends'/ ,'/search/', '/about.html'];
 
   const { data: articles } = await supabase
     .from('articles')
