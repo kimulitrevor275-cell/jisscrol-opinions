@@ -484,7 +484,7 @@ app.get('/articles', async function(req, res) {
 });
 app.get('/sitemap.xml', async (req, res) => {
   const SITE = 'https://jiscrol.com'; // your new domain
-  const staticPages = ['/', '/sports/','/trends'/ ,'/search/', '/about.html'];
+  const staticPages = ['/', '/sports/','/trends/', '/search/', '/about.html'];
 
   const { data: articles } = await supabase
     .from('articles')
